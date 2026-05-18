@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>스마트 영어 암기 앱 (통계 및 음성인식 지원)</title>
+    <style>
+        :root { 
+            --primary: #4a90e2; 
+            --bg: #f5f7fa; 
+            --success: #2ecc71;
+            --danger: #e74c3c;
+        }
+        body { 
+            font-family: 'Malgun Gothic', sans-serif; 
+            background: var(--bg); 
+            display: flex; 
+            flex-direction: column; 
+            align-items: center; 
+            justify-content: center; 
+            min-height: 100vh; 
+            margin: 0; 
+            padding: 20px 0;
+        }
+        .container { 
+            width: 90%; 
+            max-width: 420px; 
+            background: white; 
+            padding: 25px; 
+            border-radius: 20px; 
+            box-shadow: 0 10px 20px rgba(0,0,0,0.05); 
+            text-align: center; 
+        }
+        .upload-section { 
+            border: 2px dashed #cbd5e0; 
+            padding: 25px; 
+            border-radius: 15px; 
+        }
+        
+        /* 통계 토글 스타일 */
+        .stats-container {
+            background: #edf2f7;
+            padding: 12px;
+            border-radius: 12px;
+            margin-bottom: 20px;
+        }
+        .toggle-group {
+            display: flex;
+            background: #cbd5e0;
+            border-radius: 8px;
+            padding: 2px;
+            margin-bottom: 10px;
+        }
+        .toggle-btn {
+            flex: 1;
+            background: none;
+            border: none;
+            padding: 6px;
+            font-size: 0.85rem;
+            font-weight: bold;
+            cursor: pointer;
+            border-radius: 6px;
+            color: #4a5568;
+        }
+        .toggle-btn.active {
+            background: white;
+            color: black;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        .stats-display {
+            display: flex;
+            justify-content: space-around;
+            font-size: 0.9rem;
+            font-weight: bold;
+        }
+        .stat-val { color: var(--primary); }
+
+        /* 카드 및 입력창 스타일 */
+        .card { 
+            min-height: 120px; 
+            display: flex; 
+            flex-direction: column; 
+            justify-content: center; 
+            align-items: center;
+            border: 1px solid #edf2f7; 
+            border-radius: 15px; 
+            margin-bottom: 15px; 
+            background: #fcfcfc; 
+            padding: 15px;
+        }
+        .korean-txt { font-size: 1.25rem; font-weight: bold; }
+        .english-txt { font-size: 1.3rem; color: var(--primary); font-weight: 600; margin-top: 10px;}
+        .result-txt { font-weight: bold; margin: 10px 0; font-size: 1.1rem;}
+        .result-txt.correct { color: var(--success); }
+        .result-txt.wrong { color: var(--danger); }
+
+        .input-group {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 20px;
+        }
+        .text-input {
+            flex: 1;
+            padding: 12px;
+            border: 2px solid #e2e8f0;
+            border-radius: 10px;
+            font-size: 1rem;
+            outline: none;
+        }
+        .text-input:focus { border-color: var(--primary); }
+        .btn-mic {
+            background: #e2e8f0;
+            border: none;
+            border-radius: 10px;
+            padding: 0 15px;
+            font-size: 1.3rem;
+            cursor: pointer;
+        }
+        .btn-mic.recording {
+            background: var(--danger);
+            color: white;
+            animation: pulse 1.5s infinite;
+        }
+
+        /* 하단 제어 버튼 */
+        .btn-group { display: flex; gap: 10px; }
+        button.nav-btn { 
+            flex: 1; 
+            padding: 14px; 
+            border: none; 
+            border-radius: 12px; 
+            cursor: pointer; 
+            font-weight: bold; 
+            font-size: 1rem; 
+        }
+        .btn-check { background: #4a5568; color: white; }
+        .btn-next { background: var(--primary); color: white; }
+        .hidden { display: none !important; }
+
+        @keyframes pulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+            100% { transform: scale(1); }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- 파일 업로드 -->
+        <div id="setup" class="upload-section">
+            <h3>📂 CSV 파일 선택</h3>
+            <input type="file" id="fileInput" accept=".csv" onchange="loadExcel(this.files)">
+        </div>
+
+        <!-- 메인 퀴즈 영역 -->
+        <div id="quizArea" class="hidden">
+            <!-- 상단 통계 토글 대시보드 -->
+            <div class="stats-container">
+                <div class="toggle-group">
+                    <button class="toggle-btn active" onclick="changePeriod('day')">일간</button>
+                    <button class="toggle-btn" onclick="changePeriod('week')">주간</button>
+                    <button class="toggle-btn" onclick="changePeriod('month')">월간</button>
+                </div>
+                <div class="stats-display">
+                    <div>수행: <span id="statDone" class="stat-val">0</span>개</div>
+                    <div>정답: <span id="statCorrect" class="stat-val">0</span>개</div>
+                    <div>정답률: <span id="statRate" class="stat-val">0%</span></div>
+                </div>
+            </div>
+
+            <!-- 문제 카드 -->
+            <div class="card">
+                <div id="kText" class="korean-txt"></div>
+                <div id="eText" class="english-txt hidden"></div>
+                <div id="resultText" class="result-txt hidden"></div>
+            </div>
+
+            <!-- 입력창 및 마이크 -->
+            <div class="input-group">
+                <input type="text" id="userAnswer" class="text-input" placeholder="정답을 입력하거나 마이크를 누르세요" onkeypress="if(event.keyCode==13) checkAnswer()">
+                <button id="micBtn" class="btn-mic" onclick="toggleSpeech()">🎙️</button>
+            </div>
+
+            <!-- 제어 버튼 -->
+            <div class="btn-group">
+                <button id="checkBtn" class="nav-btn btn-check" onclick="checkAnswer()">정답 확인</button>
+                <button id="nextBtn" class="nav-btn btn-next hidden" onclick="next()">다음 문제</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let wordList = [];
+        let currentWord = null;
+        let currentPeriod = 'day'; // day, week, month
+
+        // 통계 데이터 구조 (Local Storage 활용으로 브라우저를 껐다 켜도 유지됨)
+        let history = JSON.parse(localStorage.getItem('voca_history')) || [];
+
+        // 음성 인식(STT) 설정
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        let recognition = null;
+        let isRecording = false;
+
+        if (SpeechRecognition) {
+            recognition = new SpeechRecognition();
+            recognition.lang = 'en-US';
+            recognition.interimResults = false;
+
+            recognition.onresult = function(event) {
+                const speechResult = event.results[0][0].transcript;
+                document.getElementById('userAnswer').value = speechResult;
+                toggleSpeech(); // 녹음 종료
+                checkAnswer();   // 음성 입력 완료 후 자동 채점
+            };
+
+            recognition.onerror = function() { toggleSpeech(); };
+        } else {
+            document.getElementById('micBtn').style.display = 'none'; // 지원하지 않는 브라우저 배제
+        }
+
+        // 엑셀 로드
+        function loadExcel(files) {
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const content = e.target.result;
+                const rows = content.split(/\r?\n/);
+                wordList = rows.map(row => {
+                    const columns = row.split(',');
+                    if (columns.length >= 2) {
+                        return { english: columns[0].trim(), korean: columns[1].trim() };
+                    }
+                }).filter(item => item && item.english);
+                
+                if (wordList.length > 0) {
+                    document.getElementById('setup').classList.add('hidden');
+                    document.getElementById('quizArea').classList.remove('hidden');
+                    updateStatsDisplay();
+                    next();
+                } else { alert("파일 형식이 올바르지 않습니다."); }
+            };
+            reader.readAsText(files[0], 'EUC-KR');
+        }
+
+        // 문제 출제
+        function next() {
+            window.speechSynthesis.cancel();
+            currentWord = wordList[Math.floor(Math.random() * wordList.length)];
+            
+            document.getElementById('kText').innerText = currentWord.korean;
+            document.getElementById('eText').innerText = currentWord.english;
+            document.getElementById('eText').classList.add('hidden');
+            
+            const resultText = document.getElementById('resultText');
+            resultText.classList.add('hidden');
+            resultText.className = 'result-txt';
+            
+            document.getElementById('userAnswer').value = '';
+            document.getElementById('userAnswer').disabled = false;
+            document.getElementById('checkBtn').classList.remove('hidden');
+            document.getElementById('nextBtn').classList.add('hidden');
+        }
+
+        // 채점 및 결과 기록
+        function checkAnswer() {
+            if (document.getElementById('checkBtn').classList.contains('hidden')) return;
+
+            const userAns = document.getElementById('userAnswer').value.trim().toLowerCase().replace(/[.,\/#!$%\^&\*;:{}=\-_`~()?]/g,"");
+            const targetAns = currentWord.english.toLowerCase().replace(/[.,\/#!$%\^&\*;:{}=\-_`~()?]/g,"");
+            
+            const isCorrect = (userAns === targetAns);
+            
+            // 데이터 기록
+            const now = new Date();
+            history.push({ date: now.toISOString(), correct: isCorrect });
+            localStorage.setItem('voca_history', JSON.stringify(history));
+
+            // 결과 화면 표시
+            const resultText = document.getElementById('resultText');
+            resultText.classList.remove('hidden');
+            if (isCorrect) {
+                resultText.innerText = "⭕ 정답입니다!";
+                resultText.classList.add('correct');
+            } else {
+                resultText.innerText = "❌ 오답입니다.";
+                resultText.classList.add('wrong');
+            }
+
+            document.getElementById('eText').classList.remove('hidden');
+            document.getElementById('userAnswer').disabled = true;
+            document.getElementById('checkBtn').classList.add('hidden');
+            document.getElementById('nextBtn').classList.remove('hidden');
+
+            updateStatsDisplay();
+            speak(currentWord.english); // 정답 원어민 발음 읽어주기
+        }
+
+        // 통계 계산 및 화면 갱신
+        function updateStatsDisplay() {
+            const now = new Date();
+            let filtered = history.filter(item => {
+                const itemDate = new Date(item.date);
+                const diffTime = Math.abs(now - itemDate);
+                const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+
+                if (currentPeriod === 'day') return diffDays <= 1;
+                if (currentPeriod === 'week') return diffDays <= 7;
+                if (currentPeriod === 'month') return diffDays <= 30;
+            });
+
+            const done = filtered.length;
+            const correct = filtered.filter(item => item.correct).length;
+            const rate = done === 0 ? 0 : Math.round((correct / done) * 100);
+
+            document.getElementById('statDone').innerText = done;
+            document.getElementById('statCorrect').innerText = correct;
+            document.getElementById('statRate').innerText = rate + '%';
+        }
+
+        // 통계 기간 전환 버튼 조작
+        function changePeriod(period) {
+            currentPeriod = period;
+            const btns = document.querySelectorAll('.toggle-btn');
+            btns.forEach(btn => btn.classList.remove('active'));
+            
+            if(period === 'day') btns[0].add('active', event.target.classList.add('active'));
+            if(period === 'week') btns[1].add('active', event.target.classList.add('active'));
+            if(period === 'month') btns[2].add('active', event.target.classList.add('active'));
+            
+            updateStatsDisplay();
+        }
+
+        // 음성 입력(STT) 토글
+        function toggleSpeech() {
+            if (!recognition) return;
+            if (isRecording) {
+                recognition.stop();
+                document.getElementById('micBtn').classList.remove('recording');
+                isRecording = false;
+            } else {
+                recognition.start();
+                document.getElementById('micBtn').classList.add('recording');
+                isRecording = true;
+            }
+        }
+
+        // TTS 재생
+        function speak(text) {
+            const utterance = new SpeechSynthesisUtterance(text);
+            utterance.lang = 'en-US';
+            window.speechSynthesis.speak(utterance);
+        }
+    </script>
+</body>
+</html>
